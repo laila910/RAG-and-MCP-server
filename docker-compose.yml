@@ -1,0 +1,44 @@
+# ==========================================================================
+# docker-compose.yml: starts the three containers of the RAG demo.
+#   rag-db     -> PostgreSQL + pgvector (stores the chunks and their vectors)
+#   rag-ollama -> Ollama running bge-m3 (turns text into 1024 numbers)
+#   rag-php    -> PHP 8.3 (reads PDFs, indexes, searches, runs the MCP server)
+# Start: docker compose up -d --build        Stop: docker compose down
+# ==========================================================================
+services:                                   # the list of containers to run
+  db:                                       # service name; the other containers reach it at the host name "db"
+    image: pgvector/pgvector:pg17           # PostgreSQL 17 with the pgvector extension already installed
+    container_name: rag-db                  # fixed name, so we can type "docker exec rag-db ..."
+    environment:                            # settings PostgreSQL reads the first time it starts
+      POSTGRES_USER: rag                    # the database user name
+      POSTGRES_PASSWORD: ragpass      # sample password, local only
+      POSTGRES_DB: rag                      # the database to create on first start
+    ports:                                  # which container ports are opened on your PC
+      - "5433:5432"                   # 5433 on your PC, so it won't clash with another Postgres
+    volumes:                                # folders/files attached to the container
+      - pg_data:/var/lib/postgresql/data    # keep the database files in a named volume, so data survives restarts
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # Postgres runs files in this folder once, on first start (ro = read-only)
+
+  ollama:                                   # the embedding model server; reached at http://ollama:11434
+    image: ollama/ollama                    # the official Ollama image
+    container_name: rag-ollama              # fixed name, used in "docker exec rag-ollama ollama pull bge-m3"
+    volumes:                                # attached storage
+      - ollama_data:/root/.ollama     # keeps the downloaded model
+
+  php:                                      # where our PHP scripts run
+    build: .                                # build the image from the Dockerfile in this folder
+    container_name: rag-php                 # fixed name, used by "docker exec rag-php ..." and by Claude Desktop
+    volumes:                                # attached storage
+      - ./:/app                       # your project, including docs/, appears at /app
+    environment:                            # settings that lib.php reads with getenv()
+      DB_DSN: "pgsql:host=db;port=5432;dbname=rag"   # how PDO finds the database: host "db" (the service above), port, db name
+      DB_USER: rag                          # same user as POSTGRES_USER
+      DB_PASS: ragpass                      # same sample password as POSTGRES_PASSWORD
+      OLLAMA_URL: "http://ollama:11434"     # where embed() sends text: service "ollama", Ollama's default port
+      EMBED_MODEL: bge-m3                   # which model Ollama uses; must be the same for documents and questions
+    depends_on: [db, ollama]                # start db and ollama before php
+    command: sleep infinity                 # keep the container running so we can "docker exec" into it at any time
+
+volumes:                                    # declare the named volumes used above
+  pg_data:                                  # holds the database files
+  ollama_data:                              # holds the downloaded models (bge-m3 is about 1.2 GB)

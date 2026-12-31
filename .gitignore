@@ -1,0 +1,12 @@
+# Composer dependencies: restore with "composer install"
+/vendor/
+
+# Documents may be private: only the fictional sample is committed
+/docs/*
+!/docs/hr-policy.pdf
+
+# Local settings and editor files
+.env
+.idea/
+.vscode/
+.DS_Store
